@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Go Coverage Report</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #1e1e2e;
+  --surface: #24273a;
+  --surface2: #2a2d3e;
+  --border: #363a4f;
+  --text: #cad3f5;
+  --text-muted: #8087a2;
+  --accent: #8aadf4;
+  --green: #a6da95;
+  --red: #ed8796;
+  --yellow: #eed49f;
+  --row-hover: #2d3148;
+  --row-active: #364066;
+  --topbar-h: 52px;
+}
+
+html, body { height: 100%; font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
+
+/* Topbar */
+#topbar {
+  position: fixed; top: 0; left: 0; right: 0; height: var(--topbar-h);
+  background: var(--surface); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 12px; padding: 0 16px; z-index: 100;
+}
+#topbar h1 { font-size: 15px; font-weight: 600; color: var(--accent); flex-shrink: 0; }
+#search {
+  flex: 1; max-width: 340px; padding: 6px 10px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+  color: var(--text); font-size: 13px; outline: none;
+}
+#search:focus { border-color: var(--accent); }
+#clear-btn {
+  padding: 5px 10px; background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 6px; color: var(--text-muted); cursor: pointer; font-size: 12px;
+}
+#clear-btn:hover { color: var(--text); border-color: var(--accent); }
+#summary { margin-left: auto; font-size: 13px; color: var(--text-muted); flex-shrink: 0; }
+#summary strong { color: var(--text); }
+
+/* Layout */
+#layout {
+  display: flex; height: 100%; padding-top: var(--topbar-h);
+}
+
+/* File table pane */
+#table-pane {
+  width: 420px; min-width: 280px; flex-shrink: 0;
+  overflow-y: auto; border-right: 1px solid var(--border);
+  background: var(--surface);
+  transition: width 0.2s ease, min-width 0.2s ease;
+}
+#table-pane.collapsed {
+  width: 0; min-width: 0; border-right: none; overflow: hidden;
+}
+
+#collapse-btn {
+  width: 22px; height: 22px; padding: 0; flex-shrink: 0;
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 4px; color: var(--text-muted); cursor: pointer;
+  font-size: 11px; line-height: 1; display: flex; align-items: center; justify-content: center;
+}
+#collapse-btn:hover { color: var(--text); border-color: var(--accent); }
+
+table { width: 100%; border-collapse: collapse; }
+thead th {
+  position: sticky; top: 0; z-index: 10;
+  background: var(--surface2); padding: 8px 10px;
+  text-align: left; font-size: 12px; font-weight: 600;
+  color: var(--text-muted); border-bottom: 1px solid var(--border);
+  cursor: pointer; user-select: none; white-space: nowrap;
+}
+thead th:hover { color: var(--text); }
+thead th.sort-asc::after { content: ' ▲'; }
+thead th.sort-desc::after { content: ' ▼'; }
+
+tbody tr {
+  cursor: pointer; border-bottom: 1px solid var(--border);
+  transition: background 0.1s;
+}
+tbody tr:hover { background: var(--row-hover); }
+tbody tr.active { background: var(--row-active); }
+tbody tr.hidden { display: none; }
+
+td { padding: 7px 10px; vertical-align: middle; }
+td.name { font-family: monospace; font-size: 12px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+td.cov-cell { min-width: 90px; }
+
+.cov-bar-wrap { display: flex; align-items: center; gap: 6px; }
+.cov-pct { font-size: 12px; font-weight: 600; min-width: 40px; text-align: right; }
+.cov-bar { flex: 1; height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+.cov-fill { height: 100%; border-radius: 3px; transition: width 0.2s; }
+.pct-high .cov-pct { color: var(--green); }
+.pct-mid  .cov-pct { color: var(--yellow); }
+.pct-low  .cov-pct { color: var(--red); }
+.pct-high .cov-fill { background: var(--green); }
+.pct-mid  .cov-fill { background: var(--yellow); }
+.pct-low  .cov-fill { background: var(--red); }
+td.stmts { font-size: 12px; color: var(--text-muted); }
+
+/* Source pane */
+#source-pane {
+  flex: 1; overflow: auto; background: var(--bg);
+  display: flex; flex-direction: column;
+}
+#source-header {
+  position: sticky; top: 0; background: var(--surface);
+  border-bottom: 1px solid var(--border); padding: 8px 16px;
+  font-size: 12px; color: var(--text-muted); z-index: 5; min-height: 36px;
+  display: flex; align-items: center; gap: 8px;
+}
+#source-header strong { color: var(--text); font-family: monospace; }
+#source-placeholder {
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  color: var(--text-muted); font-size: 14px; padding: 40px;
+}
+#source-placeholder.hidden { display: none; }
+#source-bodies { padding: 0; }
+
+.source-block { display: none; }
+.source-block.active { display: block; }
+
+pre {
+  font-family: 'Cascadia Code', 'Fira Code', 'SF Mono', Consolas, monospace;
+  font-size: 13px; line-height: 1.6; tab-size: 4;
+  padding: 16px 0;
+  white-space: pre;
+}
+
+/* Line numbers */
+.line { display: flex; }
+.ln {
+  display: inline-block; min-width: 48px; padding: 0 12px 0 16px;
+  color: var(--text-muted); text-align: right; user-select: none;
+  flex-shrink: 0; border-right: 1px solid var(--border);
+}
+.lc { padding: 0 16px; flex: 1; }
+
+/* Coverage color classes */
+{{.CSSClasses}}
+
+.nocode { background: transparent; }
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <h1>go-cv</h1>
+  <input id="search" type="text" placeholder="Search files..." autocomplete="off" spellcheck="false">
+  <button id="clear-btn" onclick="clearSearch()">Clear</button>
+  <div id="summary"></div>
+</div>
+
+<div id="layout">
+  <div id="table-pane">
+    <table id="file-table">
+      <thead>
+        <tr>
+          <th data-col="name">File</th>
+          <th data-col="cov">Coverage</th>
+          <th data-col="covered">Covered</th>
+          <th data-col="total">Total</th>
+        </tr>
+      </thead>
+      <tbody id="tbody">
+        {{range .Files}}
+        <tr
+          data-idx="{{.Index}}"
+          data-name="{{.ImportPath}}"
+          data-cov="{{printf "%.4f" .Coverage}}"
+          data-covered="{{.CoveredStmts}}"
+          data-total="{{.TotalStmts}}"
+          onclick="selectFile({{.Index}})"
+        >
+          <td class="name" title="{{.ImportPath}}">{{.DisplayName}}</td>
+          <td class="cov-cell {{covClass .Coverage}}">
+            <div class="cov-bar-wrap">
+              <span class="cov-pct">{{printf "%.1f" .Coverage}}%</span>
+              <div class="cov-bar"><div class="cov-fill" style="width:{{printf "%.1f" .Coverage}}%"></div></div>
+            </div>
+          </td>
+          <td class="stmts">{{.CoveredStmts}}</td>
+          <td class="stmts">{{.TotalStmts}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+
+  <div id="source-pane">
+    <div id="source-header">
+      <button id="collapse-btn" title="Collapse sidebar" onclick="toggleSidebar()">◀</button>
+      <span id="source-title">Select a file to view annotated source</span>
+    </div>
+    <div id="source-placeholder">
+      <span>← Select a file from the table</span>
+    </div>
+    <div id="source-bodies">
+      {{range .Files}}
+      <div class="source-block" id="source-{{.Index}}">
+        <pre>{{.Body}}</pre>
+      </div>
+      {{end}}
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  var currentIdx = -1;
+  var sortCol = 'name';
+  var sortAsc = true;
+  var searchTerm = '';
+
+  // ── Summary ────────────────────────────────────────────────────────────────
+  function updateSummary() {
+    var rows = document.querySelectorAll('#tbody tr');
+    var visible = 0, totalPct = 0;
+    rows.forEach(function(r) {
+      if (!r.classList.contains('hidden')) {
+        visible++;
+        totalPct += parseFloat(r.dataset.cov);
+      }
+    });
+    var avg = visible > 0 ? (totalPct / visible).toFixed(1) : '0.0';
+    document.getElementById('summary').innerHTML =
+      '<strong>' + avg + '%</strong> avg &nbsp;·&nbsp; <strong>' + visible + '</strong> file' + (visible !== 1 ? 's' : '');
+  }
+
+  // ── Search ─────────────────────────────────────────────────────────────────
+  document.getElementById('search').addEventListener('input', function() {
+    searchTerm = this.value.toLowerCase();
+    var rows = document.querySelectorAll('#tbody tr');
+    rows.forEach(function(r) {
+      var name = (r.dataset.name || '').toLowerCase();
+      r.classList.toggle('hidden', searchTerm !== '' && name.indexOf(searchTerm) === -1);
+    });
+    updateSummary();
+  });
+
+  window.clearSearch = function() {
+    document.getElementById('search').value = '';
+    searchTerm = '';
+    document.querySelectorAll('#tbody tr').forEach(function(r) { r.classList.remove('hidden'); });
+    updateSummary();
+  };
+
+  // ── Sort ───────────────────────────────────────────────────────────────────
+  document.querySelectorAll('thead th').forEach(function(th) {
+    th.addEventListener('click', function() {
+      var col = this.dataset.col;
+      if (sortCol === col) {
+        sortAsc = !sortAsc;
+      } else {
+        sortCol = col;
+        sortAsc = col === 'name';
+      }
+      document.querySelectorAll('thead th').forEach(function(h) {
+        h.classList.remove('sort-asc', 'sort-desc');
+      });
+      this.classList.add(sortAsc ? 'sort-asc' : 'sort-desc');
+      sortTable();
+    });
+  });
+
+  function sortTable() {
+    var tbody = document.getElementById('tbody');
+    var rows = Array.from(tbody.querySelectorAll('tr'));
+    rows.sort(function(a, b) {
+      var av, bv;
+      if (sortCol === 'name') {
+        av = a.dataset.name || '';
+        bv = b.dataset.name || '';
+        return sortAsc ? av.localeCompare(bv) : bv.localeCompare(av);
+      } else {
+        av = parseFloat(a.dataset[sortCol]) || 0;
+        bv = parseFloat(b.dataset[sortCol]) || 0;
+        return sortAsc ? av - bv : bv - av;
+      }
+    });
+    rows.forEach(function(r) { tbody.appendChild(r); });
+  }
+
+  // ── File selection ─────────────────────────────────────────────────────────
+  window.selectFile = function(idx) {
+    // Deactivate previous
+    if (currentIdx >= 0) {
+      var prevRow = document.querySelector('[data-idx="' + currentIdx + '"]');
+      if (prevRow) prevRow.classList.remove('active');
+      var prevBlock = document.getElementById('source-' + currentIdx);
+      if (prevBlock) prevBlock.classList.remove('active');
+    }
+
+    currentIdx = idx;
+
+    // Activate new
+    var row = document.querySelector('[data-idx="' + idx + '"]');
+    if (row) {
+      row.classList.add('active');
+      var name = row.dataset.name || '';
+      var cov = parseFloat(row.dataset.cov).toFixed(1);
+      document.getElementById('source-title').innerHTML =
+        '<strong>' + name + '</strong> &nbsp;·&nbsp; ' + cov + '% coverage';
+    }
+
+    var block = document.getElementById('source-' + idx);
+    if (block) block.classList.add('active');
+
+    document.getElementById('source-placeholder').classList.add('hidden');
+
+    // Update hash
+    history.replaceState(null, '', '#file-' + idx);
+
+    // Scroll source to top
+    document.getElementById('source-pane').scrollTop = 0;
+  };
+
+  // ── Hash restore ───────────────────────────────────────────────────────────
+  function restoreHash() {
+    var hash = location.hash;
+    if (!hash) return;
+    var m = hash.match(/^#file-(\d+)$/);
+    if (m) {
+      selectFile(parseInt(m[1], 10));
+      var row = document.querySelector('[data-idx="' + m[1] + '"]');
+      if (row) row.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  // ── Sidebar collapse ───────────────────────────────────────────────────────
+  window.toggleSidebar = function() {
+    var collapsed = document.getElementById('table-pane').classList.toggle('collapsed');
+    var btn = document.getElementById('collapse-btn');
+    btn.textContent = collapsed ? '▶' : '◀';
+    btn.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+  };
+
+  // ── Init ───────────────────────────────────────────────────────────────────
+  updateSummary();
+  restoreHash();
+
+  // Default sort indicator
+  var firstTh = document.querySelector('thead th[data-col="name"]');
+  if (firstTh) firstTh.classList.add('sort-asc');
+})();
+</script>
+</body>
+</html>
