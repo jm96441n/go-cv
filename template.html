@@ -203,16 +203,18 @@ pre {
     <div id="source-placeholder">
       <span>← Select a file from the table</span>
     </div>
-    <div id="source-bodies">
-      {{range .Files}}
-      <div class="source-block" id="source-{{.Index}}">
-        <pre>{{.Body}}</pre>
-      </div>
-      {{end}}
-    </div>
+    <div id="source-bodies"></div>
   </div>
 </div>
 
+<script>
+var SOURCE_BODIES = (function() {
+  var d = {};
+  {{range .Files}}d[{{.Index}}] = {{.Body | js}};
+  {{end}}
+  return d;
+})();
+</script>
 <script>
 (function() {
   'use strict';
@@ -293,17 +295,15 @@ pre {
 
   // ── File selection ─────────────────────────────────────────────────────────
   window.selectFile = function(idx) {
-    // Deactivate previous
+    // Deactivate previous row
     if (currentIdx >= 0) {
       var prevRow = document.querySelector('[data-idx="' + currentIdx + '"]');
       if (prevRow) prevRow.classList.remove('active');
-      var prevBlock = document.getElementById('source-' + currentIdx);
-      if (prevBlock) prevBlock.classList.remove('active');
     }
 
     currentIdx = idx;
 
-    // Activate new
+    // Activate new row
     var row = document.querySelector('[data-idx="' + idx + '"]');
     if (row) {
       row.classList.add('active');
@@ -313,8 +313,9 @@ pre {
         '<strong>' + name + '</strong> &nbsp;·&nbsp; ' + cov + '% coverage';
     }
 
-    var block = document.getElementById('source-' + idx);
-    if (block) block.classList.add('active');
+    // Lazy-render source body
+    var bodies = document.getElementById('source-bodies');
+    bodies.innerHTML = '<pre>' + (SOURCE_BODIES[idx] || '') + '</pre>';
 
     document.getElementById('source-placeholder').classList.add('hidden');
 

@@ -54,7 +54,7 @@ type templateFile struct {
 	Coverage     float64
 	CoveredStmts int
 	TotalStmts   int
-	Body         template.HTML
+	Body         string
 }
 
 // ── Embed ─────────────────────────────────────────────────────────────────────
@@ -320,7 +320,7 @@ func generateHTML(stats []fileStats, isSetMode bool, outputPath string) error {
 			Coverage:     s.Coverage,
 			CoveredStmts: s.CoveredStmts,
 			TotalStmts:   s.TotalStmts,
-			Body:         template.HTML(body),
+			Body:         body,
 		}
 	}
 
