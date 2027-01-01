@@ -11,4 +11,6 @@ coverage.html
 *.db
 .beads-credential-key
 .beads/proxieddb/
+.beads/issues.jsonl
+.beads/README.md
 *.gate.lock*
