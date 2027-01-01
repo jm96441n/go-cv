@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -626,12 +627,25 @@ func TestHtmlGen_UncoveredSpan(t *testing.T) {
 
 // ── generateHTML integration ──────────────────────────────────────────────────
 
-// assertSourceBody checks that the SOURCE_BODIES entry for file idx contains want.
-func assertSourceBody(t *testing.T, html string, idx int, want string) {
+// assertSourceBody checks that the SOURCE_BODIES entry for file idx evaluates to
+// the htmlGen output for fs. The emitted JS string literal is also valid JSON.
+func assertSourceBody(t *testing.T, html string, idx int, fs fileStats, isSetMode bool) {
 	t.Helper()
-	re := regexp.MustCompile(fmt.Sprintf(`d\[\s*%d\s*\] = .*%s\b`, idx, regexp.QuoteMeta(want)))
-	if !re.MatchString(html) {
-		t.Errorf("SOURCE_BODIES[%d]: expected body containing %q", idx, want)
+	want, err := htmlGen(fs.Source, fs.Boundaries, isSetMode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	re := regexp.MustCompile(fmt.Sprintf(`d\[\s*%d\s*\] = (".*");`, idx))
+	m := re.FindStringSubmatch(html)
+	if m == nil {
+		t.Fatalf("SOURCE_BODIES[%d]: entry not found", idx)
+	}
+	var got string
+	if err := json.Unmarshal([]byte(m[1]), &got); err != nil {
+		t.Fatalf("SOURCE_BODIES[%d]: decoding %s: %v", idx, m[1], err)
+	}
+	if got != want {
+		t.Errorf("SOURCE_BODIES[%d]:\n got %q\nwant %q", idx, got, want)
 	}
 }
 
@@ -640,7 +654,8 @@ func TestGenerateHTML_WritesFile(t *testing.T) {
 		{
 			ImportPath:   "github.com/user/repo/pkg/foo.go",
 			DisplayName:  "pkg/foo.go",
-			Source:       "package pkg\n\nfunc F() {}\n",
+			Source:       "package pkg\n\nfunc F() string { return `</script>` + \"a\\\\b'&\" }\n",
+			Boundaries:   []boundaryInfo{{Offset: 29, Start: true, Count: 1, Norm: 1}, {Offset: 61, Start: false}},
 			Coverage:     75.0,
 			TotalStmts:   4,
 			CoveredStmts: 3,
@@ -677,7 +692,7 @@ func TestGenerateHTML_WritesFile(t *testing.T) {
 			t.Errorf("%s: unexpected %q in output", c.desc, c.needle)
 		}
 	}
-	assertSourceBody(t, html, 0, "package pkg")
+	assertSourceBody(t, html, 0, stats[0], true)
 }
 
 func TestGenerateHTML_MultipleFiles(t *testing.T) {
@@ -691,8 +706,8 @@ func TestGenerateHTML_MultipleFiles(t *testing.T) {
 	}
 	data, _ := os.ReadFile(out)
 	html := string(data)
-	assertSourceBody(t, html, 0, "package a")
-	assertSourceBody(t, html, 1, "package b")
+	assertSourceBody(t, html, 0, stats[0], false)
+	assertSourceBody(t, html, 1, stats[1], false)
 	if !strings.Contains(html, "pct-high") {
 		t.Error("expected pct-high for 100% file")
 	}
