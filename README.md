@@ -28,6 +28,29 @@ cd go-cv
 go build -o go-cv .
 ```
 
+### Nix
+
+Run it without installing:
+
+```bash
+nix run github:jm96441n/go-cv -- -input cover.out
+```
+
+Or add it as an input to your own flake:
+
+```nix
+inputs.go-cv = {
+  url = "github:jm96441n/go-cv";
+  inputs.nixpkgs.follows = "nixpkgs";
+};
+```
+
+Then add `go-cv.packages.${system}.default` to your dev shell's `packages`.
+
+`go-cv` runs `go list` to find source files, so Go must be on your `PATH`.
+
+When `go.sum` changes, update `vendorHash` in `flake.nix`.
+
 ## Usage
 
 First generate a coverage profile with `go test`:
