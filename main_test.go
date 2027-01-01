@@ -295,70 +295,6 @@ func TestFindFile_PrefixFallback(t *testing.T) {
 	}
 }
 
-// ── computeBoundaries ─────────────────────────────────────────────────────────
-
-func TestComputeBoundaries_SetMode(t *testing.T) {
-	src := []byte("package p\n\nfunc F() {\n\tx := 1\n\t_ = x\n}\n")
-	p := &cover.Profile{
-		FileName: "p/p.go",
-		Mode:     "set",
-		Blocks: []cover.ProfileBlock{
-			{StartLine: 4, StartCol: 2, EndLine: 5, EndCol: 8, NumStmt: 2, Count: 1},
-		},
-	}
-
-	result := computeBoundaries(p, src, true)
-
-	var starts, ends int
-	for _, b := range result {
-		if b.Start {
-			starts++
-			if b.Count > 0 && b.Norm != 1.0 {
-				t.Errorf("covered start: Norm = %v, want 1.0", b.Norm)
-			}
-		} else {
-			ends++
-		}
-	}
-	if starts == 0 || ends == 0 {
-		t.Errorf("expected at least one start and one end boundary, got %d/%d", starts, ends)
-	}
-}
-
-func TestComputeBoundaries_CountMode_Norm(t *testing.T) {
-	src := []byte("package p\n\nfunc F() {\n\tx := 1\n\t_ = x\n}\n\nfunc G() {\n\ty := 2\n\t_ = y\n}\n")
-	p := &cover.Profile{
-		FileName: "p/p.go",
-		Mode:     "count",
-		Blocks: []cover.ProfileBlock{
-			{StartLine: 4, StartCol: 2, EndLine: 5, EndCol: 8, NumStmt: 2, Count: 10},
-			{StartLine: 9, StartCol: 2, EndLine: 10, EndCol: 8, NumStmt: 2, Count: 5},
-		},
-	}
-
-	result := computeBoundaries(p, src, false)
-
-	for _, b := range result {
-		if !b.Start {
-			continue
-		}
-		switch b.Count {
-		case 10:
-			if b.Norm != 1.0 {
-				t.Errorf("count=10: Norm = %v, want 1.0", b.Norm)
-			}
-		case 5:
-			if b.Norm != 0.5 {
-				t.Errorf("count=5: Norm = %v, want 0.5", b.Norm)
-			}
-		case 0:
-			if b.Norm != 0.0 {
-				t.Errorf("count=0: Norm = %v, want 0.0", b.Norm)
-			}
-		}
-	}
-}
-
 // ── parseProfiles integration ─────────────────────────────────────────────────
 
 func writeCoverOut(t *testing.T, mode string, blocks string) string {
@@ -447,6 +383,43 @@ func TestParseProfiles_CountMode(t *testing.T) {
 	}
 	if !found {
 		t.Error("did not find boundary with count=7")
+	}
+}
+
+// One hot loop must not flatten every other count into the lowest class.
+func TestCountModes_HotLoopKeepsMidCountsDistinct(t *testing.T) {
+	for _, mode := range []string{"count", "atomic"} {
+		t.Run(mode, func(t *testing.T) {
+			dir := t.TempDir()
+			srcPath := filepath.Join(dir, "p.go")
+			src := "package p\n\nfunc F() {\n\tonce()\n\tmid()\n\thot()\n\tnever()\n}\n"
+			if err := os.WriteFile(srcPath, []byte(src), 0644); err != nil {
+				t.Fatal(err)
+			}
+			coverOut := filepath.Join(dir, "cover.out")
+			profile := fmt.Sprintf("mode: %[1]s\n%[2]s:4.2,4.8 1 1\n%[2]s:5.2,5.7 1 5000\n%[2]s:6.2,6.7 1 10000000\n%[2]s:7.2,7.9 1 0\n", mode, srcPath)
+			if err := os.WriteFile(coverOut, []byte(profile), 0644); err != nil {
+				t.Fatal(err)
+			}
+			stats, isSet, err := parseProfiles(coverOut)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := htmlGen(stats[0].Source, stats[0].Boundaries, isSet)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []string{
+				`<span class="cov2">once()</span>`,
+				`<span class="cov5">mid()</span>`,
+				`<span class="cov10">hot()</span>`,
+				`<span class="cov0">never()</span>`,
+			} {
+				if !strings.Contains(out, want) {
+					t.Errorf("missing %s in:\n%s", want, out)
+				}
+			}
+		})
 	}
 }
 
@@ -580,7 +553,7 @@ func TestHtmlGen_LineNumbers(t *testing.T) {
 
 func TestHtmlGen_CoverageSpans(t *testing.T) {
 	src := "package p\n\nfunc F() int { return 1 }\n"
-	boundaries := []boundaryInfo{
+	boundaries := []cover.Boundary{
 		{Offset: 12, Start: true, Count: 1, Norm: 1.0},
 		{Offset: len(src) - 1, Start: false, Count: 0, Norm: 0},
 	}
@@ -597,7 +570,7 @@ func TestHtmlGen_MultiLineSpanContinues(t *testing.T) {
 	src := "package p\n\nfunc F() {\n\tx := 1\n\t_ = x\n}\n"
 	start := strings.Index(src, "func")
 	end := strings.LastIndex(src, "}") + 1
-	boundaries := []boundaryInfo{
+	boundaries := []cover.Boundary{
 		{Offset: start, Start: true, Count: 1, Norm: 1.0},
 		{Offset: end, Start: false, Count: 0, Norm: 0},
 	}
@@ -613,7 +586,7 @@ func TestHtmlGen_MultiLineSpanContinues(t *testing.T) {
 
 func TestHtmlGen_UncoveredSpan(t *testing.T) {
 	src := "package p\n\nfunc F() int { return 1 }\n"
-	boundaries := []boundaryInfo{
+	boundaries := []cover.Boundary{
 		{Offset: 12, Start: true, Count: 0, Norm: 0.0},
 		{Offset: len(src) - 1, Start: false, Count: 0, Norm: 0},
 	}
@@ -656,7 +629,7 @@ func TestGenerateHTML_WritesFile(t *testing.T) {
 			ImportPath:   "github.com/user/repo/pkg/foo.go",
 			DisplayName:  "pkg/foo.go",
 			Source:       "package pkg\n\nfunc F() string { return `</script>` + \"a\\\\b'&\" }\n",
-			Boundaries:   []boundaryInfo{{Offset: 29, Start: true, Count: 1, Norm: 1}, {Offset: 61, Start: false}},
+			Boundaries:   []cover.Boundary{{Offset: 29, Start: true, Count: 1, Norm: 1}, {Offset: 61, Start: false}},
 			Coverage:     75.0,
 			TotalStmts:   4,
 			CoveredStmts: 3,
