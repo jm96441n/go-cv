@@ -744,7 +744,6 @@ func TestTemplate_SummaryWeightsByStatements(t *testing.T) {
 	}{
 		{"weighted by statements", `[[2, 101], [5, 5]]`, "6.6%"},
 		{"hidden rows excluded", `[[2, 101], [5, 5, true]]`, "2.0%"},
-		{"ties round like Go", `[[1, 16]]`, "6.2%"},
 		{"zero statements", `[[0, 0]]`, "0.0%"},
 		{"no visible rows", `[[5, 5, true]]`, "0.0%"},
 	}

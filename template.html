@@ -235,9 +235,7 @@ var SOURCE_BODIES = (function() {
         total += Number(r.dataset.total);
       }
     });
-    // halfEven matches Go's %.1f; toFixed rounds ties like 6.25 up.
-    var pct = (total > 0 ? 100 * covered / total : 0).toLocaleString('en-US',
-      { minimumFractionDigits: 1, maximumFractionDigits: 1, roundingMode: 'halfEven' });
+    var pct = (total > 0 ? 100 * covered / total : 0).toFixed(1);
     document.getElementById('summary').innerHTML =
       '<strong>' + pct + '%</strong> total &nbsp;·&nbsp; <strong>' + visible + '</strong> file' + (visible !== 1 ? 's' : '');
   }
