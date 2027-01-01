@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -720,5 +721,55 @@ func TestGenerateHTML_BadOutputPath(t *testing.T) {
 	stats := []fileStats{{ImportPath: "a.go", Source: "package a\n"}}
 	if err := generateHTML(stats, false, "/nonexistent/dir/output.html"); err == nil {
 		t.Error("expected error for bad output path")
+	}
+}
+
+// Runs the template's updateSummary in node against stub rows.
+func TestTemplate_SummaryWeightsByStatements(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	_, rest, ok := strings.Cut(templateHTML, "function updateSummary() {")
+	if !ok {
+		t.Fatal("updateSummary not found in template")
+	}
+	body, _, ok := strings.Cut(rest, "// ── Search")
+	if !ok {
+		t.Fatal("end of updateSummary not found in template")
+	}
+
+	tests := []struct {
+		name, rows, want string
+	}{
+		{"weighted by statements", `[[2, 101], [5, 5]]`, "6.6%"},
+		{"hidden rows excluded", `[[2, 101], [5, 5, true]]`, "2.0%"},
+		{"ties round like Go", `[[1, 16]]`, "6.2%"},
+		{"zero statements", `[[0, 0]]`, "0.0%"},
+		{"no visible rows", `[[5, 5, true]]`, "0.0%"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			script := `
+var summary = {};
+var rows = ` + tt.rows + `.map(function(r) {
+  return { dataset: { covered: String(r[0]), total: String(r[1]) },
+           classList: { contains: function() { return !!r[2]; } } };
+});
+var document = {
+  querySelectorAll: function() { return rows; },
+  getElementById: function() { return summary; }
+};
+function updateSummary() {` + body + `
+updateSummary();
+console.log(summary.innerHTML);`
+			out, err := exec.Command(node, "-e", script).CombinedOutput()
+			if err != nil {
+				t.Fatalf("node: %v\n%s", err, out)
+			}
+			if want := "<strong>" + tt.want + "</strong> total "; !strings.HasPrefix(string(out), want) {
+				t.Errorf("got %q, want prefix %q", out, want)
+			}
+		})
 	}
 }
