@@ -227,16 +227,17 @@ var SOURCE_BODIES = (function() {
   // ── Summary ────────────────────────────────────────────────────────────────
   function updateSummary() {
     var rows = document.querySelectorAll('#tbody tr');
-    var visible = 0, totalPct = 0;
+    var visible = 0, covered = 0, total = 0;
     rows.forEach(function(r) {
       if (!r.classList.contains('hidden')) {
         visible++;
-        totalPct += parseFloat(r.dataset.cov);
+        covered += Number(r.dataset.covered);
+        total += Number(r.dataset.total);
       }
     });
-    var avg = visible > 0 ? (totalPct / visible).toFixed(1) : '0.0';
+    var pct = (total > 0 ? 100 * covered / total : 0).toFixed(1);
     document.getElementById('summary').innerHTML =
-      '<strong>' + avg + '%</strong> avg &nbsp;·&nbsp; <strong>' + visible + '</strong> file' + (visible !== 1 ? 's' : '');
+      '<strong>' + pct + '%</strong> total &nbsp;·&nbsp; <strong>' + visible + '</strong> file' + (visible !== 1 ? 's' : '');
   }
 
   // ── Search ─────────────────────────────────────────────────────────────────
