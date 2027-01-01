@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -625,6 +626,15 @@ func TestHtmlGen_UncoveredSpan(t *testing.T) {
 
 // ── generateHTML integration ──────────────────────────────────────────────────
 
+// assertSourceBody checks that the SOURCE_BODIES entry for file idx contains want.
+func assertSourceBody(t *testing.T, html string, idx int, want string) {
+	t.Helper()
+	re := regexp.MustCompile(fmt.Sprintf(`d\[\s*%d\s*\] = .*%s\b`, idx, regexp.QuoteMeta(want)))
+	if !re.MatchString(html) {
+		t.Errorf("SOURCE_BODIES[%d]: expected body containing %q", idx, want)
+	}
+}
+
 func TestGenerateHTML_WritesFile(t *testing.T) {
 	stats := []fileStats{
 		{
@@ -655,7 +665,6 @@ func TestGenerateHTML_WritesFile(t *testing.T) {
 		{"coverage percent", true, "75.0%"},
 		{"covered stmts", true, ">3<"},
 		{"total stmts", true, ">4<"},
-		{"source block", true, `id="source-0"`},
 		{"pct-mid class (75%)", true, "pct-mid"},
 		{"no external resources", false, "https://"},
 	}
@@ -668,6 +677,7 @@ func TestGenerateHTML_WritesFile(t *testing.T) {
 			t.Errorf("%s: unexpected %q in output", c.desc, c.needle)
 		}
 	}
+	assertSourceBody(t, html, 0, "package pkg")
 }
 
 func TestGenerateHTML_MultipleFiles(t *testing.T) {
@@ -681,9 +691,8 @@ func TestGenerateHTML_MultipleFiles(t *testing.T) {
 	}
 	data, _ := os.ReadFile(out)
 	html := string(data)
-	if !strings.Contains(html, `id="source-0"`) || !strings.Contains(html, `id="source-1"`) {
-		t.Error("expected source-0 and source-1 blocks")
-	}
+	assertSourceBody(t, html, 0, "package a")
+	assertSourceBody(t, html, 1, "package b")
 	if !strings.Contains(html, "pct-high") {
 		t.Error("expected pct-high for 100% file")
 	}
