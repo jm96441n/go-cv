@@ -210,7 +210,7 @@ pre {
 <script>
 var SOURCE_BODIES = (function() {
   var d = {};
-  {{range .Files}}d[{{.Index}}] = {{.Body | js}};
+  {{range .Files}}d[{{.Index}}] = {{.Body}};
   {{end}}
   return d;
 })();
