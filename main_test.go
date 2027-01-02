@@ -777,3 +777,49 @@ console.log(summary.innerHTML);`
 		})
 	}
 }
+
+// Runs the template's selectFile in node against stub elements.
+func TestTemplate_SourceTitleTreatsNameAsText(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	_, rest, ok := strings.Cut(templateHTML, "window.selectFile = ")
+	if !ok {
+		t.Fatal("selectFile not found in template")
+	}
+	fn, _, ok := strings.Cut(rest, "// ── Hash restore")
+	if !ok {
+		t.Fatal("end of selectFile not found in template")
+	}
+
+	script := `
+var name = '<img src=x onerror=alert(1)>.go';
+function element() {
+  return {
+    classList: { add: function() {} },
+    replaceChildren: function() { this.children = Array.from(arguments); }
+  };
+}
+var elements = {};
+var row = element();
+row.dataset = { name: name, cov: '75.0000' };
+var document = {
+  querySelector: function() { return row; },
+  getElementById: function(id) { return elements[id] = elements[id] || element(); },
+  createElement: element
+};
+var history = { replaceState: function() {} };
+var SOURCE_BODIES = {};
+var currentIdx = -1;
+var selectFile = ` + fn + `
+selectFile(0);
+var title = elements['source-title'];
+var assert = require('assert');
+assert.strictEqual(title.innerHTML, undefined);
+assert.strictEqual(title.children[0].textContent, name);
+assert.strictEqual(title.children[1], ' \u00a0·\u00a0 75.0% coverage');`
+	if out, err := exec.Command(node, "-e", script).CombinedOutput(); err != nil {
+		t.Fatalf("node: %v\n%s", err, out)
+	}
+}
