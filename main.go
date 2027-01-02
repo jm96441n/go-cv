@@ -3,6 +3,7 @@ package main
 import (
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"html/template"
@@ -144,9 +145,16 @@ func parseProfiles(inputPath string) ([]fileStats, bool, error) {
 	if needsList {
 		pkgMap, err = listPackages(uniquePkgs)
 		if err != nil {
+			listErr := err
 			pkgMap, err = fallbackGoMod()
 			if err != nil {
-				return nil, false, fmt.Errorf("resolving package dirs: %w", err)
+				return nil, false, fmt.Errorf("resolving package dirs: %w (go.mod fallback: %w)", listErr, err)
+			}
+		}
+		for _, pkg := range uniquePkgs {
+			// go list -e reports a package it cannot resolve with an empty Dir.
+			if info, ok := pkgMap[pkg]; ok && info.Dir == "" {
+				return nil, false, fmt.Errorf("cannot locate package %s: run go-cv from inside its module", pkg)
 			}
 		}
 	}
@@ -190,7 +198,11 @@ func listPackages(pkgs []string) (map[string]pkgInfo, error) {
 	args := append([]string{"list", "-e", "-json"}, pkgs...)
 	out, err := exec.Command("go", args...).Output()
 	if err != nil {
-		return nil, err
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			return nil, fmt.Errorf("go list: %w: %s", err, strings.TrimSpace(string(exitErr.Stderr)))
+		}
+		return nil, fmt.Errorf("go list: %w", err)
 	}
 	result := make(map[string]pkgInfo)
 	dec := json.NewDecoder(strings.NewReader(string(out)))
