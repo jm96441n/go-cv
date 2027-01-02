@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -161,6 +162,33 @@ func TestParseProfiles_ImportPathStyle(t *testing.T) {
 	if stats[0].ImportPath != "github.com/jm96441n/go-cv/main.go" {
 		t.Errorf("unexpected ImportPath: %q", stats[0].ImportPath)
 	}
+}
+
+func TestParseProfiles_ResolutionErrors(t *testing.T) {
+	const pkg = "example.invalid/mod/pkg"
+	dir := t.TempDir()
+	coverOut := filepath.Join(dir, "cover.out")
+	if err := os.WriteFile(coverOut, []byte("mode: set\n"+pkg+"/big.go:1.1,2.2 1 1\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir) // no go.mod here
+
+	t.Run("empty Dir", func(t *testing.T) {
+		_, _, err := parseProfiles(coverOut)
+		if err == nil || !strings.Contains(err.Error(), "cannot locate package "+pkg+": run go-cv from inside its module") {
+			t.Errorf("error should name the package and the fix, got: %v", err)
+		}
+		if err == nil || !strings.Contains(err.Error(), "no required module") {
+			t.Errorf("error should include go list's reason, got: %v", err)
+		}
+	})
+	t.Run("go not on PATH", func(t *testing.T) {
+		t.Setenv("PATH", "")
+		_, _, err := parseProfiles(coverOut)
+		if !errors.Is(err, exec.ErrNotFound) {
+			t.Errorf("error should include the go list failure, got: %v", err)
+		}
+	})
 }
 
 func TestParseProfiles_InvalidFile(t *testing.T) {
