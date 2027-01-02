@@ -14,7 +14,7 @@ A better coverage viewer for Go.
 
 ## Installation
 
-Requires Go 1.21 or later.
+Requires Go 1.24 or later.
 
 ```bash
 go install github.com/jm96441n/go-cv@latest
