@@ -33,6 +33,7 @@ type fileStats struct {
 type pkgInfo struct {
 	Dir        string
 	ImportPath string
+	Error      struct{ Err string }
 }
 
 type templateData struct {
@@ -154,7 +155,11 @@ func parseProfiles(inputPath string) ([]fileStats, bool, error) {
 		for _, pkg := range uniquePkgs {
 			// go list -e reports a package it cannot resolve with an empty Dir.
 			if info, ok := pkgMap[pkg]; ok && info.Dir == "" {
-				return nil, false, fmt.Errorf("cannot locate package %s: run go-cv from inside its module", pkg)
+				msg := fmt.Sprintf("cannot locate package %s: run go-cv from inside its module", pkg)
+				if info.Error.Err != "" {
+					msg += ": " + info.Error.Err
+				}
+				return nil, false, errors.New(msg)
 			}
 		}
 	}

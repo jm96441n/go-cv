@@ -178,6 +178,9 @@ func TestParseProfiles_ResolutionErrors(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "cannot locate package "+pkg+": run go-cv from inside its module") {
 			t.Errorf("error should name the package and the fix, got: %v", err)
 		}
+		if err == nil || !strings.Contains(err.Error(), "no required module") {
+			t.Errorf("error should include go list's reason, got: %v", err)
+		}
 	})
 	t.Run("go not on PATH", func(t *testing.T) {
 		t.Setenv("PATH", "")
