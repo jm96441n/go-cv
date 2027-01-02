@@ -334,7 +334,7 @@ var SOURCE_BODIES = (function() {
     document.getElementById('source-placeholder').classList.add('hidden');
 
     // Update hash
-    history.replaceState(null, '', '#file-' + idx);
+    if (row) history.replaceState(null, '', '#file=' + encodeURIComponent(name));
 
     // Scroll source to top
     document.getElementById('source-pane').scrollTop = 0;
@@ -342,14 +342,12 @@ var SOURCE_BODIES = (function() {
 
   // ── Hash restore ───────────────────────────────────────────────────────────
   function restoreHash() {
-    var hash = location.hash;
-    if (!hash) return;
-    var m = hash.match(/^#file-(\d+)$/);
-    if (m) {
-      selectFile(parseInt(m[1], 10));
-      var row = document.querySelector('[data-idx="' + m[1] + '"]');
-      if (row) row.scrollIntoView({ block: 'nearest' });
-    }
+    document.querySelectorAll('#tbody tr').forEach(function(r) {
+      if (location.hash === '#file=' + encodeURIComponent(r.dataset.name)) {
+        selectFile(Number(r.dataset.idx));
+        r.scrollIntoView({ block: 'nearest' });
+      }
+    });
   }
 
   // ── Sidebar collapse ───────────────────────────────────────────────────────

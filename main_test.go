@@ -823,3 +823,69 @@ assert.strictEqual(title.children[1], ' \u00a0·\u00a0 75.0% coverage');`
 		t.Fatalf("node: %v\n%s", err, out)
 	}
 }
+
+// Saves a selection with the template's selectFile, then restores it in node
+// against a report whose files have different indexes.
+func TestTemplate_HashRestoresFileByName(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	_, rest, ok := strings.Cut(templateHTML, "window.selectFile = ")
+	if !ok {
+		t.Fatal("selectFile not found in template")
+	}
+	fns, _, ok := strings.Cut(rest, "// ── Sidebar collapse")
+	if !ok {
+		t.Fatal("end of restoreHash not found in template")
+	}
+
+	script := `
+var assert = require('assert');
+var rows, active;
+var location = { hash: '' };
+var history = { replaceState: function(s, t, url) { location.hash = url; } };
+var SOURCE_BODIES = {};
+var currentIdx;
+function element() {
+  return { classList: { add: function() {}, remove: function() {} }, replaceChildren: function() {} };
+}
+var document = {
+  querySelector: function(sel) {
+    return rows.find(function(r) { return sel === '[data-idx="' + r.dataset.idx + '"]'; }) || null;
+  },
+  querySelectorAll: function() { return rows; },
+  getElementById: element,
+  createElement: element
+};
+function load(names) {
+  active = null;
+  currentIdx = -1;
+  rows = names.map(function(name, i) {
+    return {
+      dataset: { idx: String(i), name: name, cov: '75.0000' },
+      classList: { add: function() { active = name; }, remove: function() { active = null; } },
+      scrollIntoView: function() {}
+    };
+  });
+}
+var selectFile = ` + fns + `
+var names = ['example.com/m/b.go', "example.com/m/it's 100% #1&\"x\"[é].go"];
+names.forEach(function(name, i) {
+  load(names);
+  selectFile(i);
+  load(['example.com/m/a.go'].concat(names));
+  restoreHash();
+  assert.strictEqual(active, name);
+});
+['', '#file=', '#file=%', '#file=%E0%A4%A', '#file=gone.go', '#file-1'].forEach(function(hash) {
+  load(names);
+  location.hash = hash;
+  restoreHash();
+  assert.strictEqual(currentIdx, -1, hash);
+  assert.strictEqual(location.hash, hash);
+});`
+	if out, err := exec.Command(node, "-e", script).CombinedOutput(); err != nil {
+		t.Fatalf("node: %v\n%s", err, out)
+	}
+}
