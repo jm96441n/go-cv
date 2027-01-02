@@ -49,7 +49,7 @@ Always run `go build ./...` and `go vet ./...` before considering a change compl
 ## Key design decisions
 
 - **Single output file.** The HTML report is fully self-contained — no external fonts, scripts, or stylesheets. Do not add external resource references to `template.html`.
-- **No innerHTML injection.** Annotated source bodies are passed to the template as `template.HTML` (already escaped by `htmlGen`). Do not change this to use JavaScript `innerHTML` assignment.
+- **No innerHTML injection.** Annotated source bodies are plain strings (not `template.HTML`) that `html/template` emits as JS string literals in `SOURCE_BODIES`; `selectFile` assigns them through `innerHTML`. `htmlGen`'s escaping of `&`, `<` and `>` in source text is what makes this safe — keep it. Set other values, such as file names, as text (`textContent`), not through `innerHTML`.
 - **Source path resolution.** `parseProfiles` classifies profile filenames as absolute/relative (used as-is) or import-path style (resolved via `go list -e -json`, falling back to `go.mod` parsing). This mirrors the approach used by `cmd/cover`.
 - **Multi-line coverage spans.** `htmlGen` wraps each line in `<span class="lc">` and re-opens the active coverage span at the start of each new line. This is required for correct rendering — do not simplify it away.
 - **Browser open is non-blocking.** `openBrowser` uses `.Start()`, not `.Run()`. The tool exits immediately without waiting.
