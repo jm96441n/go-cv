@@ -56,10 +56,11 @@ html, body { height: 100%; font-family: 'Segoe UI', system-ui, sans-serif; backg
   width: 420px; min-width: 280px; flex-shrink: 0;
   overflow-y: auto; border-right: 1px solid var(--border);
   background: var(--surface);
-  transition: width 0.2s ease, min-width 0.2s ease;
+  transition: width 0.2s ease, min-width 0.2s ease, visibility 0.2s;
 }
 #table-pane.collapsed {
   width: 0; min-width: 0; border-right: none; overflow: hidden;
+  visibility: hidden; /* takes its buttons out of the tab order */
 }
 
 #collapse-btn {
@@ -71,6 +72,12 @@ html, body { height: 100%; font-family: 'Segoe UI', system-ui, sans-serif; backg
 #collapse-btn:hover { color: var(--text); border-color: var(--accent); }
 
 table { width: 100%; border-collapse: collapse; }
+/* Clicks bubble to the row or header, so these buttons need no handlers. */
+#file-table button {
+  font: inherit; color: inherit; background: none; border: none;
+  text-align: left; cursor: pointer;
+}
+#file-table button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 thead th {
   position: sticky; top: 0; z-index: 10;
   background: var(--surface2); padding: 8px 10px;
@@ -79,8 +86,8 @@ thead th {
   cursor: pointer; user-select: none; white-space: nowrap;
 }
 thead th:hover { color: var(--text); }
-thead th.sort-asc::after { content: ' ▲'; }
-thead th.sort-desc::after { content: ' ▼'; }
+thead th[aria-sort="ascending"]::after { content: ' ▲'; }
+thead th[aria-sort="descending"]::after { content: ' ▼'; }
 
 tbody tr {
   cursor: pointer; border-bottom: 1px solid var(--border);
@@ -91,7 +98,11 @@ tbody tr.active { background: var(--row-active); }
 tbody tr.hidden { display: none; }
 
 td { padding: 7px 10px; vertical-align: middle; }
-td.name { font-family: monospace; font-size: 12px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+td.name { font-family: monospace; font-size: 12px; max-width: 200px; overflow: hidden; white-space: nowrap; }
+td.name button {
+  display: block; width: 100%; overflow: hidden; text-overflow: ellipsis;
+  scroll-margin-top: 40px; /* keeps a focused row clear of the sticky header */
+}
 td.cov-cell { min-width: 90px; }
 
 .cov-bar-wrap { display: flex; align-items: center; gap: 6px; }
@@ -164,10 +175,10 @@ pre {
     <table id="file-table">
       <thead>
         <tr>
-          <th data-col="name">File</th>
-          <th data-col="cov">Coverage</th>
-          <th data-col="covered">Covered</th>
-          <th data-col="total">Total</th>
+          <th data-col="name"><button type="button">File</button></th>
+          <th data-col="cov"><button type="button">Coverage</button></th>
+          <th data-col="covered"><button type="button">Covered</button></th>
+          <th data-col="total"><button type="button">Total</button></th>
         </tr>
       </thead>
       <tbody id="tbody">
@@ -180,7 +191,7 @@ pre {
           data-total="{{.TotalStmts}}"
           onclick="selectFile({{.Index}})"
         >
-          <td class="name" title="{{.ImportPath}}">{{.DisplayName}}</td>
+          <td class="name" title="{{.ImportPath}}"><button type="button">{{.DisplayName}}</button></td>
           <td class="cov-cell {{covClass .Coverage}}">
             <div class="cov-bar-wrap">
               <span class="cov-pct">{{printf "%.1f" .Coverage}}%</span>
@@ -269,9 +280,9 @@ var SOURCE_BODIES = (function() {
         sortAsc = col === 'name';
       }
       document.querySelectorAll('thead th').forEach(function(h) {
-        h.classList.remove('sort-asc', 'sort-desc');
+        h.removeAttribute('aria-sort');
       });
-      this.classList.add(sortAsc ? 'sort-asc' : 'sort-desc');
+      this.setAttribute('aria-sort', sortAsc ? 'ascending' : 'descending');
       sortTable();
     });
   });
@@ -353,7 +364,7 @@ var SOURCE_BODIES = (function() {
 
   // Default sort indicator
   var firstTh = document.querySelector('thead th[data-col="name"]');
-  if (firstTh) firstTh.classList.add('sort-asc');
+  if (firstTh) firstTh.setAttribute('aria-sort', 'ascending');
 })();
 </script>
 </body>

@@ -678,7 +678,11 @@ func TestGenerateHTML_WritesFile(t *testing.T) {
 		needle  string
 	}{
 		{"file import path", true, "github.com/user/repo/pkg/foo.go"},
-		{"display name", true, "pkg/foo.go"},
+		{"file name button", true, `<button type="button">pkg/foo.go</button></td>`},
+		{"name header button", true, `<th data-col="name"><button type="button">File</button></th>`},
+		{"coverage header button", true, `<th data-col="cov"><button type="button">Coverage</button></th>`},
+		{"covered header button", true, `<th data-col="covered"><button type="button">Covered</button></th>`},
+		{"total header button", true, `<th data-col="total"><button type="button">Total</button></th>`},
 		{"coverage percent", true, "75.0%"},
 		{"covered stmts", true, ">3<"},
 		{"total stmts", true, ">4<"},
