@@ -25,15 +25,8 @@ type fileStats struct {
 	Coverage     float64
 	TotalStmts   int
 	CoveredStmts int
-	Boundaries   []boundaryInfo
+	Boundaries   []cover.Boundary
 	IsSetMode    bool
-}
-
-type boundaryInfo struct {
-	Offset int
-	Start  bool
-	Count  int
-	Norm   float64
 }
 
 type pkgInfo struct {
@@ -170,7 +163,7 @@ func parseProfiles(inputPath string) ([]fileStats, bool, error) {
 			return nil, false, fmt.Errorf("reading %s: %w", absFile, err)
 		}
 
-		boundaries := computeBoundaries(p, src, isSetMode)
+		boundaries := p.Boundaries(src)
 		covered, total := countStmts(p)
 
 		var cov float64
@@ -272,38 +265,6 @@ func countStmts(p *cover.Profile) (covered, total int) {
 	return
 }
 
-func computeBoundaries(p *cover.Profile, src []byte, isSetMode bool) []boundaryInfo {
-	boundaries := p.Boundaries(src)
-
-	var maxCount int
-	if !isSetMode {
-		for _, b := range boundaries {
-			if b.Start && b.Count > maxCount {
-				maxCount = b.Count
-			}
-		}
-	}
-
-	result := make([]boundaryInfo, len(boundaries))
-	for i, b := range boundaries {
-		var norm float64
-		if isSetMode {
-			if b.Count > 0 {
-				norm = 1.0
-			}
-		} else if maxCount > 0 && b.Count > 0 {
-			norm = float64(b.Count) / float64(maxCount)
-		}
-		result[i] = boundaryInfo{
-			Offset: b.Offset,
-			Start:  b.Start,
-			Count:  b.Count,
-			Norm:   norm,
-		}
-	}
-	return result
-}
-
 // ── Renderer ──────────────────────────────────────────────────────────────────
 
 func generateHTML(stats []fileStats, isSetMode bool, outputPath string) error {
@@ -360,7 +321,7 @@ func generateHTML(stats []fileStats, isSetMode bool, outputPath string) error {
 	return nil
 }
 
-func htmlGen(src string, boundaries []boundaryInfo, isSetMode bool) (string, error) {
+func htmlGen(src string, boundaries []cover.Boundary, isSetMode bool) (string, error) {
 	type bEvent struct {
 		start bool
 		count int
