@@ -321,8 +321,10 @@ var SOURCE_BODIES = (function() {
       row.classList.add('active');
       var name = row.dataset.name || '';
       var cov = parseFloat(row.dataset.cov).toFixed(1);
-      document.getElementById('source-title').innerHTML =
-        '<strong>' + name + '</strong> &nbsp;·&nbsp; ' + cov + '% coverage';
+      var strong = document.createElement('strong');
+      strong.textContent = name;
+      document.getElementById('source-title').replaceChildren(
+        strong, ' \u00a0·\u00a0 ' + cov + '% coverage');
     }
 
     // Lazy-render source body
